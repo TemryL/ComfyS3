@@ -15,8 +15,8 @@ Create `.env` file in ComfyS3 root folder with the following variables:
 
 ```bash 
 S3_REGION = "..."
-S3_ACCESS_KEY = "..."
-S3_SECRET_KEY = "..."
+S3_ACCESS_KEY = "..." # Optional, if using IAM Role
+S3_SECRET_KEY = "..." # Optional, if using IAM Role
 S3_BUCKET_NAME = "..."
 S3_INPUT_DIR = "..."
 S3_OUTPUT_DIR = "..."

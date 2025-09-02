@@ -11,8 +11,8 @@ load_dotenv()
 class S3:
     def __init__(self, region, access_key, secret_key, bucket_name, endpoint_url):
         self.region = region
-        self.access_key = access_key
-        self.secret_key = secret_key
+        self.access_key = access_key or None # Convert empty string to None
+        self.secret_key = secret_key or None # Convert empty string to None
         self.bucket_name = bucket_name
         self.endpoint_url = endpoint_url
         self.s3_client = self.get_client()
@@ -24,9 +24,10 @@ class S3:
             self.create_folder(self.output_dir)
 
     def get_client(self):
-        if not all([self.region, self.access_key, self.secret_key, self.bucket_name]):
-            err = "Missing required S3 environment variables."
+        if not all([self.region, self.bucket_name]):
+            err = "Missing required S3 environment variables: region and bucket_name."
             logger.error(err)
+            return None
     
         try:
             addressing_style = os.getenv("S3_ADDRESSING_STYLE", "auto")
@@ -39,18 +40,35 @@ class S3:
                 }
             )
 
-            s3 = boto3.resource(
-                service_name='s3',
-                region_name=self.region,
-                aws_access_key_id=self.access_key,
-                aws_secret_access_key=self.secret_key,
-                endpoint_url=self.endpoint_url,
-                config=s3_config
-            )
+            if self.access_key and self.secret_key:
+                # Use explicit credentials
+                s3 = boto3.resource(
+                    service_name='s3',
+                    region_name=self.region,
+                    aws_access_key_id=self.access_key,
+                    aws_secret_access_key=self.secret_key,
+                    endpoint_url=self.endpoint_url,
+                    config=s3_config
+                )
+                logger.info("Using explicit AWS credentials")
+            else:
+                # Use default credential chain (IAM roles, instance profiles, etc.)
+                s3 = boto3.resource(
+                    service_name='s3',
+                    region_name=self.region,
+                    endpoint_url=self.endpoint_url,
+                    config=s3_config
+                )
+                logger.info("Using AWS default credential chain (IAM roles/instance profiles)")
             return s3
+        except NoCredentialsError:
+            err = "No AWS credentials found. Please provide credentials via environment variables or ensure IAM role is attached."
+            logger.error(err)
+            return None
         except Exception as e:
             err = f"Failed to create S3 client: {e}"
             logger.error(err)
+            return None
 
     def get_files(self, prefix):
         if self.does_folder_exist(prefix):
@@ -151,10 +169,14 @@ class S3:
 
 def get_s3_instance():
     try:
+        # Convert empty strings to None for credentials
+        access_key = os.getenv("S3_ACCESS_KEY") or None
+        secret_key = os.getenv("S3_SECRET_KEY") or None
+        
         s3_instance = S3(
             region=os.getenv("S3_REGION"),
-            access_key=os.getenv("S3_ACCESS_KEY"),
-            secret_key=os.getenv("S3_SECRET_KEY"),
+            access_key=access_key,
+            secret_key=secret_key,
             bucket_name=os.getenv("S3_BUCKET_NAME"),
             endpoint_url=os.getenv("S3_ENDPOINT_URL")
         )
@@ -162,3 +184,4 @@ def get_s3_instance():
     except Exception as e:
         err = f"Failed to create S3 instance: {e} Please check your environment variables."
         logger.error(err)
+        return None
